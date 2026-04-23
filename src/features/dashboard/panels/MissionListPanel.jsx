@@ -21,8 +21,11 @@ export default function MissionListPanel() {
                 if (data && data.items) {
                     setMissions(data.items);
 
-                    const waiting = data.items.filter(m => m.status === 'Waiting').length;
-                    const completed = data.items.filter(m => m.status === 'Completed').length;
+                    const waiting = data.items.filter(m => {
+                        const status = (m.status || '').toLowerCase();
+                        return status === 'waiting' || status === 'pending';
+                    }).length;
+                    const completed = data.items.filter(m => (m.status || '').toLowerCase() === 'completed').length;
 
                     setStats({
                         total: data.total || data.items.length,
@@ -43,10 +46,10 @@ export default function MissionListPanel() {
 
     const formatDate = (dateString) => {
         if (!dateString) return '';
-        const [datePart, timePart] = dateString.split(' ');
-        if (!datePart || !timePart) return dateString;
-        const [year, month, day] = datePart.split('-');
-        return `${day}/${month}/${year}\n${timePart}`;
+        const d = new Date(dateString);
+        if (Number.isNaN(d.getTime())) return dateString;
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}\n${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
     };
 
     return (
@@ -82,20 +85,21 @@ export default function MissionListPanel() {
                         <div className="text-gray-400 text-xs py-2 px-1 flex items-center justify-center h-full italic">No missions found.</div>
                     ) : (
                         missions.map((mission) => {
-                            const active = mission.status === 'In Progress';
+                            const statusText = mission.status || 'unknown';
+                            const active = statusText.toLowerCase() === 'in_progress' || statusText.toLowerCase() === 'in progress';
                             return (
                                 <div
                                     key={mission.id}
                                     className={`grid grid-cols-[1fr_2fr_2fr] items-center text-xs py-2 px-1 rounded transition-colors ${active ? 'bg-[#202834]' : 'hover:bg-[#202834]/50'}`}
                                 >
                                     <div className="text-gray-300 leading-tight whitespace-pre-line text-[10px]">
-                                        {formatDate(mission.schedule)}
+                                        {formatDate(mission.schedule || mission.scheduled_at || mission.created_at)}
                                     </div>
                                     <div className={`font-medium ${active ? 'text-[#3b82f6] border-b border-[#3b82f6] w-max' : 'text-gray-200'} truncate mr-2`}>
-                                        {mission.mission_name}
+                                        {mission.mission_name || mission.name || `Mission #${mission.id}`}
                                     </div>
                                     <div className="text-gray-300">
-                                        {mission.status}
+                                        {statusText}
                                     </div>
                                 </div>
                             );

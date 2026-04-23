@@ -1,8 +1,15 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { authService, WS_BASE_URL } from '../../services/api';
+import { WS_BASE_URL } from '../../services/api';
 
 const RECONNECT_DELAY_MS = 3000;
 const MAX_RECONNECT_ATTEMPTS = 10;
+const normalizeBatteryPercent = (rawPercent) => {
+    if (rawPercent == null || Number.isNaN(Number(rawPercent))) return null;
+    const value = Number(rawPercent);
+    // Accept both 0-1 and 0-100 backend formats.
+    const scaled = value <= 1 ? value * 100 : value;
+    return Math.max(0, Math.min(100, Math.round(scaled)));
+};
 
 /**
  * Custom hook to manage a telemetry WebSocket connection.
@@ -55,16 +62,6 @@ export default function useTelemetry(uavIds = []) {
     // Keep uavIdsRef in sync
     useEffect(() => {
         uavIdsRef.current = uavIds;
-
-        // If already connected, re-subscribe with new IDs
-        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && uavIds.length > 0) {
-            const subscribeMsg = JSON.stringify({
-                type: 'subscribe',
-                uav_ids: uavIds
-            });
-            wsRef.current.send(subscribeMsg);
-            console.log('[Telemetry] Re-subscribed with UAV IDs:', uavIds);
-        }
     }, [JSON.stringify(uavIds)]);
 
     const connect = useCallback(async () => {
@@ -85,20 +82,8 @@ export default function useTelemetry(uavIds = []) {
         try {
             setError(null);
 
-            // 1. Get WebSocket token via POST
-            console.log('[Telemetry] Fetching WS token...');
-            const tokenData = await authService.getWsToken();
-            console.log('[Telemetry] WS token response:', tokenData);
-            const wsToken = tokenData.token || tokenData.ws_token;
-
-            if (!wsToken) {
-                console.error('[Telemetry] No token found in response. Keys:', Object.keys(tokenData));
-                throw new Error('Invalid WebSocket token received');
-            }
-            console.log('[Telemetry] Got WS token:', wsToken.substring(0, 20) + '...');
-
-            // 2. Connect to WebSocket
-            const wsUrl = `${WS_BASE_URL}/ws/telemetry?token=${wsToken}`;
+            // Connect directly to telemetry stream in new backend structure
+            const wsUrl = `${WS_BASE_URL}/ws/telemetry`;
             console.log('[Telemetry] Connecting to:', wsUrl);
 
             const ws = new WebSocket(wsUrl);
@@ -111,13 +96,7 @@ export default function useTelemetry(uavIds = []) {
                 setError(null);
                 reconnectAttempts.current = 0;
 
-                // 3. Subscribe to UAV IDs
-                const subscribeMsg = JSON.stringify({
-                    type: 'subscribe',
-                    uav_ids: uavIdsRef.current
-                });
-                ws.send(subscribeMsg);
-                console.log('[Telemetry] Subscribed to UAV IDs:', uavIdsRef.current);
+                console.log('[Telemetry] Connected to telemetry stream');
             };
 
             ws.onmessage = (event) => {
@@ -126,17 +105,55 @@ export default function useTelemetry(uavIds = []) {
                     const msg = JSON.parse(event.data);
                     console.log('[Telemetry] Raw message:', msg);
 
-                    // Handle messages with uav_id + metric (kind: telemetry)
-                    if (!msg.uav_id || !msg.metric) {
-                        console.log('[Telemetry] Skipping message — uav_id:', msg.uav_id, 'metric:', msg.metric);
+                    // New backend sends a flat telemetry payload.
+                    if (!msg || typeof msg !== 'object') return;
+
+                    const uav_id = 1;
+
+                    // Backward compatibility for old ws format.
+                    if (msg.uav_id && msg.metric) {
+                        const { metric, payload } = msg;
+                        setTelemetry(prev => ({
+                            ...prev,
+                            [msg.uav_id]: {
+                                ...(prev[msg.uav_id] || {}),
+                                [metric]: payload
+                            }
+                        }));
                         return;
                     }
 
-                    const { uav_id, metric, payload } = msg;
+                    const mappedTelemetry = {
+                        location: {
+                            latitude: msg.lat,
+                            longitude: msg.lon,
+                            altitude: msg.rel_alt,
+                            heading: msg.heading_deg,
+                            ground_speed: Math.hypot(msg.vel_north || 0, msg.vel_east || 0),
+                            climb_rate: -(msg.vel_down || 0)
+                        },
+                        battery: {
+                            percent: normalizeBatteryPercent(msg.battery_pct),
+                            voltage: msg.battery_v
+                        },
+                        gps: {
+                            fix_type_label: msg.gps_fix_type,
+                            satellites: msg.gps_num_satellites
+                        },
+                        vehicle_state: {
+                            armed: msg.armed,
+                            mode: msg.flight_mode,
+                            landed_state: msg.in_air ? 'IN_AIR' : 'ON_GROUND'
+                        },
+                        mission_progress: {
+                            current_waypoint: msg.mission_current,
+                            total_waypoints: msg.mission_total
+                        }
+                    };
 
                     // Track trajectory and home position from location updates
-                    if (metric === 'location' && payload.latitude != null && payload.longitude != null) {
-                        const pos = [payload.latitude, payload.longitude];
+                    if (mappedTelemetry.location.latitude != null && mappedTelemetry.location.longitude != null) {
+                        const pos = [mappedTelemetry.location.latitude, mappedTelemetry.location.longitude];
 
                         // Set home position (first known location)
                         if (!homePositionRef.current[uav_id]) {
@@ -165,7 +182,7 @@ export default function useTelemetry(uavIds = []) {
                         ...prev,
                         [uav_id]: {
                             ...(prev[uav_id] || {}),
-                            [metric]: payload
+                            ...mappedTelemetry
                         }
                     }));
                 } catch (parseErr) {

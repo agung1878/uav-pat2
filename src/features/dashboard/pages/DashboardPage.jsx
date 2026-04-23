@@ -61,13 +61,8 @@ export default function DashboardPage() {
         const fetchActiveMission = async () => {
             try {
                 const data = await missionService.getMissions(1, 50, selectedDrone.id);
-                const activeMission = data?.items?.find(m => m.status === 'In Progress');
-                if (activeMission) {
-                    const detail = await missionService.getMissionDetail(activeMission.id);
-                    setMissionWaypoints(detail?.waypoints || null);
-                } else {
-                    setMissionWaypoints(null);
-                }
+                const activeMission = data?.items?.find(m => m.status === 'in_progress' || m.status === 'In Progress');
+                setMissionWaypoints(activeMission?.waypoints || null);
             } catch (err) {
                 console.error('[Dashboard] Failed to fetch mission waypoints:', err);
                 setMissionWaypoints(null);

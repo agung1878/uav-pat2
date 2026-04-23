@@ -1,20 +1,45 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-
-const missions = [
-    { id: 1, date: '12/12/2025\n16:34:00', name: 'Patrol on 3 Site', action: 'Video Record', status: 'Waiting' },
-    { id: 2, date: '12/12/2025\n16:34:00', name: 'Inspection on 5 Site', action: 'Audio Record', status: 'Completed' },
-    { id: 3, date: '12/12/2025\n16:34:00', name: 'Follow-up on 2 Site', action: 'Video Record', status: 'In Progress', active: true },
-    { id: 4, date: '12/12/2025\n16:34:00', name: 'Maintenance on 1 Site', action: 'No Record', status: 'Scheduled' },
-    { id: 5, date: '12/12/2025\n16:34:00', name: 'Emergency Response', action: 'Video Record', status: 'Resolved' },
-    { id: 6, date: '12/12/2025\n16:34:00', name: 'Debriefing on 6 Site', action: 'Audio Record', status: 'Pending' }
-];
+import { missionService } from '../../../services/api';
 
 export default function MissionListPanel({ onAddMission }) {
     const navigate = useNavigate();
+    const [missions, setMissions] = useState([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [errorMsg, setErrorMsg] = useState('');
+
+    useEffect(() => {
+        const fetchMissions = async () => {
+            try {
+                const data = await missionService.getMissions();
+                setMissions(data?.items || []);
+            } catch (error) {
+                console.error('Error fetching missions:', error);
+                setErrorMsg(error.message || 'Failed to load missions');
+            } finally {
+                setIsLoading(false);
+            }
+        };
+
+        fetchMissions();
+    }, []);
+
+    const formatDate = (dateString) => {
+        if (!dateString) return '';
+        const d = new Date(dateString);
+        if (Number.isNaN(d.getTime())) return dateString;
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}\n${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    };
+
+    const getScheduleLabel = (scheduleType) => {
+        if (!scheduleType || scheduleType === 'none') return 'One-time';
+        return scheduleType.charAt(0).toUpperCase() + scheduleType.slice(1);
+    };
 
     const handleRowClick = (mission) => {
-        if (mission.status === 'In Progress') {
+        const status = (mission.status || '').toLowerCase();
+        if (status === 'in_progress' || status === 'in progress') {
             navigate('/missions/active');
         }
     };
@@ -25,7 +50,7 @@ export default function MissionListPanel({ onAddMission }) {
             <div className="flex justify-between items-center mb-4">
                 <div className="flex items-center space-x-3">
                     <h2 className="text-white text-[18px] font-bold tracking-wide">Mission List</h2>
-                    <span className="text-gray-400 text-[11px] font-semibold mt-1">34 Mission</span>
+                    <span className="text-gray-400 text-[11px] font-semibold mt-1">{missions.length} Mission</span>
                 </div>
                 <button
                     onClick={onAddMission}
@@ -46,28 +71,38 @@ export default function MissionListPanel({ onAddMission }) {
 
             {/* Table Body */}
             <div className="flex-1 overflow-y-auto pr-1 space-y-1 custom-scrollbar">
-                {missions.map((mission) => (
-                    <div
-                        key={mission.id}
-                        className={`grid grid-cols-[1fr_2fr_1.5fr_1fr] items-center text-xs py-2 px-1 rounded transition-colors ${
-                            mission.active ? 'bg-[#202834]' : 'hover:bg-[#202834]/50'
-                        } ${mission.status === 'In Progress' ? 'cursor-pointer' : ''}`}
-                        onClick={() => handleRowClick(mission)}
-                    >
-                        <div className="text-gray-300 leading-tight whitespace-pre-line text-[10px]">
-                            {mission.date}
-                        </div>
-                        <div className={`text-[11px] font-medium ${mission.active ? 'text-[#3b82f6]' : 'text-gray-200'}`}>
-                            {mission.name}
-                        </div>
-                        <div className="text-gray-300 text-[11px]">
-                            {mission.action}
-                        </div>
-                        <div className="text-gray-300 text-[11px]">
-                            {mission.status}
-                        </div>
-                    </div>
-                ))}
+                {isLoading ? (
+                    <div className="text-gray-400 text-xs py-2 px-1">Loading missions...</div>
+                ) : errorMsg ? (
+                    <div className="text-red-400 text-xs py-2 px-1">{errorMsg}</div>
+                ) : missions.length === 0 ? (
+                    <div className="text-gray-400 text-xs py-2 px-1 italic">No missions found.</div>
+                ) : (
+                    missions.map((mission) => {
+                        const status = mission.status || 'unknown';
+                        const isActive = status.toLowerCase() === 'in_progress' || status.toLowerCase() === 'in progress';
+                        return (
+                            <div
+                                key={mission.id}
+                                className={`grid grid-cols-[1fr_2fr_1.5fr_1fr] items-center text-xs py-2 px-1 rounded transition-colors ${isActive ? 'bg-[#202834]' : 'hover:bg-[#202834]/50'} ${isActive ? 'cursor-pointer' : ''}`}
+                                onClick={() => handleRowClick(mission)}
+                            >
+                                <div className="text-gray-300 leading-tight whitespace-pre-line text-[10px]">
+                                    {formatDate(mission.scheduled_at)}
+                                </div>
+                                <div className={`text-[11px] font-medium ${isActive ? 'text-[#3b82f6]' : 'text-gray-200'} truncate mr-2`}>
+                                    {mission.name || `Mission #${mission.id}`}
+                                </div>
+                                <div className="text-gray-300 text-[11px]">
+                                    {getScheduleLabel(mission.schedule_type)}
+                                </div>
+                                <div className="text-gray-300 text-[11px] capitalize">
+                                    {status.replace('_', ' ')}
+                                </div>
+                            </div>
+                        );
+                    })
+                )}
             </div>
         </div>
     );

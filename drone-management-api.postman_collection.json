@@ -1,0 +1,303 @@
+{
+  "info": {
+    "name": "Drone Management API",
+    "description": "REST API collection for the Drone Management Backend (MAVSDK-Go) with JWT Authentication",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "jwt_token",
+      "value": "your_token_here",
+      "type": "string"
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{jwt_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"user@example.com\",\n  \"password\": \"securepassword\",\n  \"name\": \"Test User\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/register",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "register"]
+            }
+          }
+        },
+        {
+          "name": "Login",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"user@example.com\",\n  \"password\": \"securepassword\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "Get Current User",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/user",
+              "host": ["{{base_url}}"],
+              "path": ["api", "user"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Health & Telemetry",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/health",
+              "host": ["{{base_url}}"],
+              "path": ["api", "health"]
+            }
+          }
+        },
+        {
+          "name": "Get Telemetry Snapshot",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/telemetry",
+              "host": ["{{base_url}}"],
+              "path": ["api", "telemetry"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Drone Commands",
+      "item": [
+        {
+          "name": "Arm",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/arm",
+              "host": ["{{base_url}}"],
+              "path": ["api", "arm"]
+            }
+          }
+        },
+        {
+          "name": "Disarm",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/disarm",
+              "host": ["{{base_url}}"],
+              "path": ["api", "disarm"]
+            }
+          }
+        },
+        {
+          "name": "Takeoff",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/takeoff",
+              "host": ["{{base_url}}"],
+              "path": ["api", "takeoff"]
+            }
+          }
+        },
+        {
+          "name": "Land",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/land",
+              "host": ["{{base_url}}"],
+              "path": ["api", "land"]
+            }
+          }
+        },
+        {
+          "name": "Return to Launch (RTL)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/rtl",
+              "host": ["{{base_url}}"],
+              "path": ["api", "rtl"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Mission Management",
+      "item": [
+        {
+          "name": "Upload Mission",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rtl_after_mission\": true,\n  \"waypoints\": [\n    {\n      \"seq\": 0,\n      \"frame\": 3,\n      \"command\": 16,\n      \"current\": 1,\n      \"autocontinue\": 1,\n      \"x\": -62607900,\n      \"y\": 106960030,\n      \"z\": 20\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/mission/upload",
+              "host": ["{{base_url}}"],
+              "path": ["api", "mission", "upload"]
+            }
+          }
+        },
+        {
+          "name": "Start Mission",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/mission/start",
+              "host": ["{{base_url}}"],
+              "path": ["api", "mission", "start"]
+            }
+          }
+        },
+        {
+          "name": "Get Mission History",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/mission/history",
+              "host": ["{{base_url}}"],
+              "path": ["api", "mission", "history"]
+            }
+          }
+        },
+        {
+          "name": "Schedule Mission",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scheduled_at\": \"2026-04-21T10:30:00+07:00\",\n  \"schedule_type\": \"daily\",\n  \"takeoff_altitude\": 30,\n  \"rtl_after_mission\": true,\n  \"waypoints\": [\n     {\n      \"frame\": 3,\n      \"command\": 16,\n      \"x\": -62612760,\n      \"y\": 1069605450,\n      \"z\": 20\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/mission/schedule",
+              "host": ["{{base_url}}"],
+              "path": ["api", "mission", "schedule"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "WebSocket",
+      "item": [
+        {
+          "name": "Telemetry Stream",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "ws://localhost:8080/ws/telemetry",
+              "protocol": "ws",
+              "host": ["localhost"],
+              "port": "8080",
+              "path": ["ws", "telemetry"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -73,7 +73,7 @@ export default function MissionPage() {
         setSubmitSuccess('');
     };
 
-    const handleSubmitMission = async ({ missionName, timeMode, schedule, isRecurring, recurrenceUnit, recurrenceInterval }) => {
+    const handleSubmitMission = async ({ missionName, timeMode, schedule, isRecurring, recurrenceUnit, recurrenceInterval, repeatTimes, endDate }) => {
         if (!selectedUavId) {
             setSubmitError('Please select a UAV');
             return;
@@ -88,37 +88,50 @@ export default function MissionPage() {
         setSubmitSuccess('');
 
         try {
-            // Build waypoints array for the API
-            const waypointPayloads = waypoints.map((wp, index) => {
+            // Build mission_raw waypoint array for the new backend contract.
+            // Keep only fields accepted by backend/postman example.
+            const waypointPayloads = waypoints.map((wp) => {
                 const data = waypointsData[wp.id] || {};
                 return {
-                    sequence_order: index + 1,
-                    latitude: wp.lat,
-                    longitude: wp.lng,
-                    altitude: parseFloat(data.altitude) || 10.0,
-                    action: data.action || 'hold',
-                    action_duration: parseInt(data.action_duration) || 5
+                    frame: 3,
+                    command: 16,
+                    x: Math.round(Number(wp.lat) * 1e7),
+                    y: Math.round(Number(wp.lng) * 1e7),
+                    z: parseFloat(data.altitude) || 20
                 };
             });
 
-            // Build schedule based on time mode
-            let missionSchedule;
-            if (timeMode === 'Now') {
-                missionSchedule = new Date().toISOString();
-            } else {
-                missionSchedule = schedule || new Date().toISOString();
-            }
+            const toRfc3339WithOffset = (dateInput) => {
+                const date = dateInput ? new Date(dateInput) : new Date();
+                const pad = (n) => String(Math.trunc(Math.abs(n))).padStart(2, '0');
+                const year = date.getFullYear();
+                const month = pad(date.getMonth() + 1);
+                const day = pad(date.getDate());
+                const hours = pad(date.getHours());
+                const minutes = pad(date.getMinutes());
+                const seconds = pad(date.getSeconds());
+                const offsetMinutes = -date.getTimezoneOffset();
+                const sign = offsetMinutes >= 0 ? '+' : '-';
+                const offsetH = pad(Math.floor(Math.abs(offsetMinutes) / 60));
+                const offsetM = pad(Math.abs(offsetMinutes) % 60);
+                return `${year}-${month}-${day}T${hours}:${minutes}:${seconds}${sign}${offsetH}:${offsetM}`;
+            };
 
             const missionData = {
-                uav_id: selectedUavId,
-                mission_name: missionName || 'Untitled Mission',
-                schedule: missionSchedule,
-                is_recurring: isRecurring || false,
-                recurrence_unit: isRecurring ? recurrenceUnit : null,
-                recurrence_interval: isRecurring ? recurrenceInterval : null,
-                status: 'Waiting',
+                name: (missionName || '').trim() || 'New Mission',
+                scheduled_at: toRfc3339WithOffset(timeMode === 'Now' ? new Date() : schedule),
+                schedule_type: isRecurring ? (recurrenceUnit || 'daily') : 'once',
+                takeoff_altitude: waypointPayloads[0]?.z || 20,
+                rtl_after_mission: true,
                 waypoints: waypointPayloads
             };
+
+            if (isRecurring && recurrenceUnit === 'daily') {
+                missionData.repeat_times = (repeatTimes || []).filter(Boolean);
+                if (endDate) {
+                    missionData.end_date = endDate;
+                }
+            }
 
             console.log('[Mission] Registering mission:', missionData);
             const result = await missionService.registerMission(missionData);

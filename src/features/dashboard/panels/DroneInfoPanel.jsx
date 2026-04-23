@@ -38,10 +38,13 @@ export default function DroneInfoPanel({
 
     // Determine battery status
     const getBatteryStatus = (level) => {
-        if (level === null || level === undefined) return { text: '--', color: 'text-gray-500', label: 'No Data', width: '0%', barColor: '#4b5563' };
-        if (level >= 60) return { text: `${level}%`, color: 'text-[#1ab394]', label: 'Safe to Fly', width: `${level}%`, barColor: '#1ab394' };
-        if (level >= 30) return { text: `${level}%`, color: 'text-[#f0ad4e]', label: 'Moderate', width: `${level}%`, barColor: '#f0ad4e' };
-        return { text: `${level}%`, color: 'text-[#ea580c]', label: 'Low Battery', width: `${level}%`, barColor: '#ea580c' };
+        if (level === null || level === undefined || Number.isNaN(Number(level))) {
+            return { text: '--', color: 'text-gray-500', label: 'No Data', width: '0%', barColor: '#4b5563' };
+        }
+        const normalizedLevel = Math.max(0, Math.min(100, Math.round(Number(level))));
+        if (normalizedLevel >= 60) return { text: `${normalizedLevel}%`, color: 'text-[#1ab394]', label: 'Safe to Fly', width: `${normalizedLevel}%`, barColor: '#1ab394' };
+        if (normalizedLevel >= 30) return { text: `${normalizedLevel}%`, color: 'text-[#f0ad4e]', label: 'Moderate', width: `${normalizedLevel}%`, barColor: '#f0ad4e' };
+        return { text: `${normalizedLevel}%`, color: 'text-[#ea580c]', label: 'Low Battery', width: `${normalizedLevel}%`, barColor: '#ea580c' };
     };
 
     const batteryStatus = getBatteryStatus(battery);

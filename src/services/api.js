@@ -1,139 +1,80 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://api-xflight.kumalabs.tech';
-export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL || 'ws://api-xflight.kumalabs.tech';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
+export const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL || 'ws://localhost:8080';
 
-export const authService = {
-    login: async (username, password) => {
-        const response = await fetch(`${API_BASE_URL}/auth/login`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ username, password }),
-        });
+async function parseJsonSafe(response) {
+    return response.json().catch(() => ({}));
+}
 
-        const data = await response.json();
-        if (!response.ok) {
-            throw new Error(data.error || 'Login failed');
-        }
-        return data;
-    },
+async function apiFetch(path, options = {}, requiresAuth = true) {
+    const headers = {
+        'Content-Type': 'application/json',
+        ...(options.headers || {})
+    };
 
-    getWsToken: async () => {
+    if (requiresAuth) {
         const token = localStorage.getItem('authToken');
         if (!token) throw new Error('No authentication token found');
-
-        const response = await fetch(`${API_BASE_URL}/auth/ws-token`, {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${token}`
-            }
-        });
-
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            throw new Error(errorData.error || 'Failed to get WebSocket token');
-        }
-
-        return response.json();
+        headers.Authorization = `Bearer ${token}`;
     }
+
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+        ...options,
+        headers
+    });
+
+    const data = await parseJsonSafe(response);
+    if (!response.ok) {
+        throw new Error(data.error || data.message || 'Request failed');
+    }
+
+    return data;
+}
+
+export const authService = {
+    login: async (email, password) =>
+        apiFetch(
+            '/api/auth/login',
+            {
+                method: 'POST',
+                body: JSON.stringify({ email, password })
+            },
+            false
+        ),
+    getCurrentUser: async () => apiFetch('/api/user')
 };
 
 export const uavService = {
-    getMyUavsDropdown: async () => {
-        const token = localStorage.getItem('authToken');
-        if (!token) throw new Error('No authentication token found');
-
-        const response = await fetch(`${API_BASE_URL}/uavs/me/dropdown`, {
-            headers: {
-                'Authorization': `Bearer ${token}`
-            }
-        });
-
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            throw new Error(errorData.error || 'Failed to fetch UAVs');
-        }
-
-        return response.json();
-    }
+    // New BE exposes a single drone stack. Keep shape expected by UI.
+    getMyUavsDropdown: async () => [{ id: 1, name: 'Drone 1' }]
 };
 
 export const userService = {
-    getUsers: async (page = 1, limit = 50) => {
-        const token = localStorage.getItem('authToken');
-        if (!token) throw new Error('No authentication token found');
+    // This endpoint is not part of new BE contract.
+    getUsers: async () => ({ items: [] })
+};
 
-        const response = await fetch(`${API_BASE_URL}/users?page=${page}&limit=${limit}`, {
-            headers: {
-                'Authorization': `Bearer ${token}`
-            }
-        });
-
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            throw new Error(errorData.error || 'Failed to fetch users');
-        }
-
-        return response.json();
-    }
+export const telemetryService = {
+    getSnapshot: async () => apiFetch('/api/telemetry')
 };
 
 export const missionService = {
-    getMissions: async (page = 1, limit = 50, uavId = '') => {
-        const token = localStorage.getItem('authToken');
-        if (!token) throw new Error('No authentication token found');
-
-        const uavParam = uavId ? `&uav_id=${uavId}` : '';
-        const response = await fetch(`${API_BASE_URL}/missions/me?page=${page}&limit=${limit}${uavParam}`, {
-            headers: {
-                'Authorization': `Bearer ${token}`
-            }
-        });
-
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            throw new Error(errorData.error || 'Failed to fetch missions');
-        }
-
-        return response.json();
+    getMissions: async () => {
+        const response = await apiFetch('/api/mission/schedule');
+        const items = Array.isArray(response?.data)
+            ? response.data
+            : Array.isArray(response)
+                ? response
+                : [];
+        return { items, total: items.length };
     },
-
-    registerMission: async (missionData) => {
-        const token = localStorage.getItem('authToken');
-        if (!token) throw new Error('No authentication token found');
-
-        const response = await fetch(`${API_BASE_URL}/register-mission`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${token}`
-            },
-            body: JSON.stringify(missionData)
-        });
-
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            throw new Error(errorData.error || 'Failed to register mission');
-        }
-
-        return response.json();
-    },
-
-    getMissionDetail: async (missionId) => {
-        const token = localStorage.getItem('authToken');
-        if (!token) throw new Error('No authentication token found');
-
-        const response = await fetch(`${API_BASE_URL}/missions/${missionId}`, {
-            headers: {
-                'Authorization': `Bearer ${token}`
-            }
-        });
-
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            throw new Error(errorData.error || 'Failed to fetch mission detail');
-        }
-
-        return response.json();
-    }
+    registerMission: async (missionData) => apiFetch('/api/mission/schedule', {
+        method: 'POST',
+        body: JSON.stringify(missionData)
+    }),
+    uploadMission: async (missionData) => apiFetch('/api/mission/upload', {
+        method: 'POST',
+        body: JSON.stringify(missionData)
+    }),
+    startMission: async () => apiFetch('/api/mission/start', { method: 'POST' }),
+    getMissionProgress: async () => apiFetch('/api/mission/progress')
 };

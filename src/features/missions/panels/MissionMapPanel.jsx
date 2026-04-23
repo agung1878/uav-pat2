@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { MapContainer, TileLayer, Marker, Polyline, Circle, useMapEvents } from 'react-leaflet';
+import React, { useEffect, useRef, useState } from 'react';
+import { MapContainer, TileLayer, Marker, Polyline, Circle, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -19,11 +19,38 @@ const dockIcon = new L.DivIcon({
     iconAnchor: [12, 12]
 });
 
+const normalizeHeading = (heading) => {
+    if (heading == null || Number.isNaN(Number(heading))) return 0;
+    let degrees = Number(heading);
+    // Guard if telemetry accidentally comes in radians.
+    if (Math.abs(degrees) <= (2 * Math.PI)) {
+        degrees = (degrees * 180) / Math.PI;
+    }
+    return ((degrees % 360) + 360) % 360;
+};
+
+const offsetLatLngByMeters = (position, headingDeg, distanceMeters) => {
+    if (!position || position.length !== 2) return position;
+    const [lat, lon] = position;
+    const headingRad = (headingDeg * Math.PI) / 180;
+    const earthRadius = 6378137;
+
+    const dLat = (distanceMeters * Math.cos(headingRad)) / earthRadius;
+    const dLon = (distanceMeters * Math.sin(headingRad)) / (earthRadius * Math.cos((lat * Math.PI) / 180));
+
+    return [
+        lat + (dLat * 180) / Math.PI,
+        lon + (dLon * 180) / Math.PI
+    ];
+};
+
 // Drone icon with heading rotation from location telemetry
 const createDroneIcon = (heading) => new L.DivIcon({
     className: 'custom-drone-icon',
     html: `
-        <img src="/src/assets/icon_drone.svg" alt="Drone" class="w-24 h-24" />
+        <div style="transform: rotate(${normalizeHeading(heading)}deg); transition: transform 0.4s ease;">
+            <img src="/src/assets/ic_drone.png" alt="Drone" class="w-24 h-24 object-contain" />
+        </div>
     `,
     iconSize: [96, 96],
     iconAnchor: [48, 48]
@@ -46,6 +73,25 @@ function MapClickHandler({ onAddWaypoint }) {
     return null;
 }
 
+function MapFollower({ position, shouldFollow }) {
+    const map = useMap();
+    const hasInitialized = useRef(false);
+
+    useEffect(() => {
+        if (!position || !shouldFollow) return;
+
+        if (!hasInitialized.current) {
+            map.setView(position, 16, { animate: false });
+            hasInitialized.current = true;
+            return;
+        }
+
+        map.panTo(position, { animate: true, duration: 1 });
+    }, [map, position, shouldFollow]);
+
+    return null;
+}
+
 export default function MissionMapPanel({ waypoints, onAddWaypoint, isViewMode = true, telemetry, trajectory, homePosition }) {
     const defaultCenter = [-6.200000, 106.816666]; // Jakarta fallback
 
@@ -54,12 +100,23 @@ export default function MissionMapPanel({ waypoints, onAddWaypoint, isViewMode =
     const hasLocation = location.latitude != null && location.longitude != null;
     const dronePosition = hasLocation ? [location.latitude, location.longitude] : null;
     const heading = location.heading ?? 0;
+    const normalizedHeading = normalizeHeading(heading);
 
     // Home/dock position from telemetry (first known location)
     const dockPosition = homePosition || null;
 
     // Map center priority: drone > home > default
     const mapCenter = dronePosition || dockPosition || defaultCenter;
+
+    // Make trajectory visually end at the rear of drone icon instead of center.
+    const trajectoryWithTailAnchor =
+        trajectory && trajectory.length > 0 && dronePosition
+            ? [
+                ...trajectory.slice(0, -1),
+                // Pull end point farther behind the icon center for QGC-like attachment.
+                offsetLatLngByMeters(dronePosition, normalizedHeading + 180, 18)
+            ]
+            : trajectory;
 
     // Extract lat/lng pairs for the waypoint polyline
     const linePositions = waypoints.map(wp => [wp.lat, wp.lng]);
@@ -88,20 +145,33 @@ export default function MissionMapPanel({ waypoints, onAddWaypoint, isViewMode =
                 />
 
                 <MapClickHandler onAddWaypoint={onAddWaypoint} />
+                <MapFollower position={dronePosition} shouldFollow={hasLocation} />
 
                 {/* Max Radius Circle */}
                 {circleCenter && (
                     <Circle center={circleCenter} radius={1800} pathOptions={{ color: '#3b82f6', fillColor: '#3b82f6', fillOpacity: 0.1, weight: 1, dashArray: '4, 8' }} />
                 )}
 
-                {/* Trajectory trail — cyan line showing where drone has flown */}
+                {/* Trajectory trail — QGroundControl-like bold red track */}
                 {trajectory && trajectory.length > 1 && (
-                    <Polyline
-                        positions={trajectory}
-                        color="#06b6d4"
-                        weight={3}
-                        opacity={0.7}
-                    />
+                    <>
+                        <Polyline
+                            positions={trajectoryWithTailAnchor}
+                            color="#7f1d1d"
+                            weight={6}
+                            opacity={0.9}
+                            lineCap="round"
+                            lineJoin="round"
+                        />
+                        <Polyline
+                            positions={trajectoryWithTailAnchor}
+                            color="#ff3b30"
+                            weight={3.2}
+                            opacity={1}
+                            lineCap="round"
+                            lineJoin="round"
+                        />
+                    </>
                 )}
 
                 {/* Waypoint route lines */}
@@ -116,7 +186,7 @@ export default function MissionMapPanel({ waypoints, onAddWaypoint, isViewMode =
 
                 {/* Drone Marker — live from telemetry */}
                 {dronePosition && (
-                    <Marker position={dronePosition} icon={createDroneIcon(heading)} />
+                    <Marker position={dronePosition} icon={createDroneIcon(normalizedHeading)} />
                 )}
 
                 {/* Waypoints */}
@@ -140,6 +210,14 @@ export default function MissionMapPanel({ waypoints, onAddWaypoint, isViewMode =
                     <span className="text-white text-lg font-mono leading-none">-</span>
                 </button>
             </div>
+
+            {hasLocation && (
+                <div className="absolute bottom-2 left-2 bg-black/60 backdrop-blur-sm rounded-lg px-2 py-1 z-[400] text-[9px] font-mono text-gray-300 flex gap-3 z-[900]">
+                    <span>ALT {Number(location.altitude ?? 0).toFixed(1)}m</span>
+                    <span>SPD {Number(location.ground_speed ?? 0).toFixed(1)}m/s</span>
+                    <span>HDG {Number(heading).toFixed(0)}°</span>
+                </div>
+            )}
 
             {/* Conditionally Render Overlays */}
             {isViewMode ? (

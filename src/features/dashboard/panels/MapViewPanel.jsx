@@ -24,7 +24,7 @@ const createDroneIcon = (heading) => new L.DivIcon({
     className: 'custom-drone-icon',
     html: `
         <div style="transform: rotate(${heading || 0}deg); transition: transform 0.5s ease;">
-            <img src="/src/assets/icon_drone.svg" alt="Drone" class="w-24 h-24 object-contain" />
+            <img src="/src/assets/ic_drone.png" alt="Drone" class="w-24 h-24 object-contain" />
         </div>
     `,
     iconSize: [96, 96],
@@ -105,7 +105,7 @@ export default function MapViewPanel({ telemetry, selectedDrone, trajectory, hom
 
             {/* Telemetry HUD overlay */}
             {hasLocation && (
-                <div className="absolute bottom-2 left-2 bg-black/60 backdrop-blur-sm rounded-lg px-2 py-1 z-[400] text-[9px] font-mono text-gray-300 flex gap-3">
+                <div className="absolute bottom-2 left-2 bg-black/60 backdrop-blur-sm rounded-lg px-2 py-1 z-[400] text-[9px] font-mono text-gray-300 flex gap-3 z-[900]">
                     <span>ALT {Number(location.altitude ?? 0).toFixed(1)}m</span>
                     <span>SPD {Number(location.ground_speed ?? 0).toFixed(1)}m/s</span>
                     <span>HDG {Number(heading).toFixed(0)}°</span>

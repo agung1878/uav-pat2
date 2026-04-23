@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { authService } from '../../../services/api';
 
 export default function LoginPage() {
-    const [username, setUsername] = useState('Admin');
+    const [email, setEmail] = useState('user@example.com');
     const [password, setPassword] = useState('password');
     const [errorMsg, setErrorMsg] = useState('');
     const [isLoading, setIsLoading] = useState(false);
@@ -15,11 +15,12 @@ export default function LoginPage() {
         setIsLoading(true);
 
         try {
-            const data = await authService.login(username, password);
+            const data = await authService.login(email, password);
+            const token = data?.token || data?.data?.token;
 
             // Save the token on success
-            if (data.token) {
-                localStorage.setItem('authToken', data.token);
+            if (token) {
+                localStorage.setItem('authToken', token);
                 navigate('/dashboard');
             } else {
                 throw new Error('Token not received from server');
@@ -68,13 +69,13 @@ export default function LoginPage() {
                             </div>
                         )}
                         <div>
-                            <label className="block text-[#8894a4] text-xs mb-1.5 ml-1">Username</label>
+                            <label className="block text-[#8894a4] text-xs mb-1.5 ml-1">Email</label>
                             <input
-                                type="text"
-                                value={username}
-                                onChange={(e) => setUsername(e.target.value)}
+                                type="email"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
                                 className="w-full bg-[#1b212b] border border-slate-600/50 rounded-sm px-4 py-2 text-sm text-gray-200 focus:outline-none focus:border-orange-500/50 transition-colors shadow-inner"
-                                placeholder="Admin"
+                                placeholder="user@example.com"
                             />
                         </div>
 
